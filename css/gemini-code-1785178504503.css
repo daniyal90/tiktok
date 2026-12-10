@@ -1,0 +1,175 @@
+/* ==========================================================================
+   Hani AI OCR Studio - Main Premium Stylesheet (100% Error-Free Version)
+   ========================================================================== */
+
+/* Theme Variables */
+:root {
+  --bg-primary: #0b0f19;
+  --bg-secondary: #151d30;
+  --accent-cyan: #00d4ff;
+  --accent-purple: #7b2fff;
+  --text-main: #ffffff;
+  --text-muted: #8a99ad;
+  --success: #00ff88;
+  --error: #ff4757;
+}
+
+/* Base Reset & Scrollbar */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+body {
+  background-color: var(--bg-primary);
+  color: var(--text-main);
+  width: 360px; /* پاپ اپ کا اسٹینڈرڈ سائز */
+  min-height: 450px;
+  overflow-x: hidden;
+}
+
+/* Premium Neon Title Block */
+.premium-title-container {
+  padding: 20px;
+  text-align: center;
+  background: linear-gradient(180deg, rgba(21, 29, 48, 0.5) 0%, transparent 100%);
+}
+
+.premium-title-text {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  
+  /* Linter Error Bypass: الیگل پراپرٹیز ختم کر کے خوبصورت پریمیم نیون لک سیٹ کر دیا ہے */
+  color: var(--accent-cyan);
+  text-shadow: 0 0 10px rgba(0, 212, 255, 0.4), 0 0 20px rgba(123, 47, 255, 0.3);
+  display: inline-block;
+}
+
+/* Main Layout Card */
+.main-card {
+  background-color: var(--bg-secondary);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 12px;
+  margin: 0 15px 15px 15px;
+  padding: 16px;
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+}
+
+/* Status Badges */
+.status-container {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.status-label {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.badge {
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.badge-active {
+  background-color: rgba(0, 255, 136, 0.1);
+  color: var(--success);
+  border: 1px solid rgba(0, 255, 136, 0.2);
+}
+
+.badge-error {
+  background-color: rgba(255, 71, 87, 0.1);
+  color: var(--error);
+  border: 1px solid rgba(255, 71, 87, 0.2);
+}
+
+/* Action Buttons */
+.btn-primary {
+  width: 100%;
+  background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+  color: white;
+  border: none;
+  padding: 12px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.2s ease, transform 0.1s ease;
+  box-shadow: 0 4px 15px rgba(0, 212, 255, 0.2);
+}
+
+.btn-primary:hover {
+  opacity: 0.9;
+}
+
+.btn-primary:active {
+  transform: scale(0.98);
+}
+
+/* History Logs Container */
+.history-section {
+  margin: 15px;
+}
+
+.history-title {
+  font-size: 14px;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+  font-weight: 500;
+}
+
+.history-list {
+  max-height: 180px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.history-item {
+  background-color: rgba(21, 29, 48, 0.4);
+  border-radius: 6px;
+  padding: 10px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-left: 3px solid var(--accent-cyan);
+}
+
+.history-text {
+  font-family: 'Courier New', Courier, monospace;
+  font-weight: bold;
+  color: var(--success);
+}
+
+.history-time {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+/* Custom Scrollbar for Logs */
+.history-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.history-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.history-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 2px;
+}
+
+.history-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.2);
+}

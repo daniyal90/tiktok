@@ -1,0 +1,300 @@
+/* ──────────────────────────────────────────────────────────────────────────
+   Mode 2 first-visit tutorial — a two-step tour.
+
+   The first time this device opens Mode 2 it spotlights:
+     1. the Edit Move button, with a demo video of moving/resizing things on
+        Mode 1 (the button stays live, so it can be tried right there), then
+     2. glides down to the seat room's Style button, with a demo video of
+        picking styles while Mode 1 changes.
+   Skip or Esc ends the tour at any step; "Try it" on the last step opens the
+   style menu. Once ended it never shows again on this device (localStorage).
+   Open mode2.html?tutorial=1 to see it again.
+
+   Self-contained: it only reads the buttons' positions and clicks them, so it
+   never touches Mode 2's own state. Its English text is translated by the
+   portal-i18n sweep (see PHRASES there).
+   ────────────────────────────────────────────────────────────────────────── */
+(function () {
+  'use strict';
+
+  const DONE_KEY = 'tiktok-tutorial-mode2-v2';
+
+  const STEPS = [
+    {
+      target: 'toggleEditMove',
+      video: 'image/tutorial-edit-move.mp4',
+      ratio: 646 / 960,
+      title: 'Move and resize everything',
+      text: 'Turn on Edit Move, then on Mode 1 drag anything to move it and drag its edges to resize. Tap it again to turn it off when you are done.',
+      primary: 'Next',
+      // The button keeps working (turn Edit Move on and try it); the tour stays.
+      endOnTargetClick: false,
+    },
+    {
+      target: 'toggleSeatStyle',
+      video: 'image/tutorial-seat-style.mp4',
+      ratio: 714 / 960,
+      title: 'Pick your room style',
+      text: 'Tap the Style button, then choose a style. The seat room on Mode 1 changes right away — try them all.',
+      primary: 'Try it',
+      // Tapping it opens the style menu, which is the point — end the tour.
+      endOnTargetClick: true,
+    },
+  ];
+
+  function isDone() {
+    // Unreadable storage counts as done: better no tour than one on every visit.
+    try { return localStorage.getItem(DONE_KEY) === 'done'; } catch (e) { return true; }
+  }
+  function markDone() {
+    try { localStorage.setItem(DONE_KEY, 'done'); } catch (e) { /* ignore */ }
+  }
+
+  const forced = /[?&]tutorial=1(&|$)/.test(location.search);
+  if (isDone() && !forced) return;
+
+  const CSS = `
+    .m2t-shield { position: fixed; z-index: 100000; background: transparent; }
+    .m2t-hole {
+      position: fixed; z-index: 100001; pointer-events: none;
+      border-radius: 10px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.62);
+      transition: left .25s ease, top .25s ease, width .25s ease, height .25s ease;
+    }
+    .m2t-ring {
+      position: fixed; z-index: 100002; pointer-events: none;
+      border-radius: 10px;
+      border: 2px solid var(--accent, #5dd1ff);
+      box-shadow: 0 0 18px rgba(93, 209, 255, 0.75);
+      animation: m2tPulse 1.3s ease-out infinite;
+    }
+    @keyframes m2tPulse {
+      0% { transform: scale(1); opacity: 1; }
+      70% { transform: scale(1.18); opacity: 0; }
+      100% { transform: scale(1.18); opacity: 0; }
+    }
+    .m2t-card {
+      position: fixed; z-index: 100003;
+      box-sizing: border-box;
+      display: flex; flex-direction: column; gap: 10px;
+      padding: 14px 16px 16px;
+      background: var(--card, #161a21);
+      color: var(--text, #e8ecf2);
+      border: 1px solid var(--accent, #5dd1ff);
+      border-radius: 14px;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+      font-size: 14px; line-height: 1.45;
+    }
+    .m2t-eyebrow { display: flex; gap: 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent, #5dd1ff); }
+    .m2t-step { color: var(--muted, #8b93a6); }
+    .m2t-title { font-size: 17px; font-weight: 700; margin: -4px 0 0; }
+    .m2t-video {
+      display: block; width: 100%; border-radius: 10px;
+      background: #000; border: 1px solid var(--border, #232836);
+      object-fit: contain;
+    }
+    .m2t-text { margin: 0; color: var(--muted, #8b93a6); }
+    .m2t-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 2px; }
+    .m2t-actions button { padding: 8px 16px; border-radius: 10px; font-size: 14px; cursor: pointer; }
+    .m2t-skip { background: transparent; color: var(--muted, #8b93a6); border: 1px solid var(--border, #232836); }
+    .m2t-primary { background: var(--accent, #5dd1ff); color: #031018; border: 1px solid var(--accent, #5dd1ff); font-weight: 700; }
+  `;
+
+  const byId = (id) => document.getElementById(id);
+
+  function rectOf(el) {
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 ? r : null;
+  }
+
+  /* Wait for Mode 2 to finish loading and laying out (login check, panels):
+     every step's button must be visible, and hold still for two checks. */
+  function whenReady(cb) {
+    let tries = 0;
+    let last = null;
+    (function tick() {
+      const rects = STEPS.map((s) => rectOf(byId(s.target)));
+      const now = rects.every(Boolean) ? rects.map((r) => `${Math.round(r.left)},${Math.round(r.top)}`).join('|') : null;
+      if (now && now === last) {
+        cb();
+        return;
+      }
+      last = now;
+      if (++tries < 48) setTimeout(tick, 250); // give up quietly after ~12 s
+    })();
+  }
+
+  // Bring a button near the top of the screen, leaving room for the card below.
+  function glideTo(el, then) {
+    const r = el.getBoundingClientRect();
+    const target = Math.max(0, window.scrollY + r.top - Math.round(window.innerHeight * 0.16));
+    let done = false;
+    const go = () => { if (!done) { done = true; then(); } };
+    if (Math.abs(target - window.scrollY) < 2) { go(); return; }
+    try {
+      window.scrollTo({ top: target, behavior: 'smooth' });
+    } catch (e) {
+      window.scrollTo(0, target);
+    }
+    window.addEventListener('scrollend', go, { once: true });
+    setTimeout(go, 900); // no scrollend support
+  }
+
+  function start() {
+    const style = document.createElement('style');
+    style.textContent = CSS;
+    document.head.appendChild(style);
+
+    const make = (tag, cls, text) => {
+      const el = document.createElement(tag);
+      if (cls) el.className = cls;
+      if (text != null) el.textContent = text;
+      return el;
+    };
+    const shields = [0, 1, 2, 3].map(() => document.body.appendChild(make('div', 'm2t-shield')));
+    const hole = make('div', 'm2t-hole');
+    const ring = make('div', 'm2t-ring');
+    const card = make('div', 'm2t-card');
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    card.setAttribute('aria-labelledby', 'm2tTitle');
+    const eyebrow = make('div', 'm2t-eyebrow');
+    const stepNo = make('span', 'm2t-step');
+    eyebrow.append(make('span', '', 'Quick tutorial'), stepNo);
+    const title = make('div', 'm2t-title');
+    title.id = 'm2tTitle';
+    const video = make('video', 'm2t-video');
+    video.muted = true;
+    video.loop = true;
+    video.autoplay = true;
+    video.playsInline = true;
+    video.setAttribute('playsinline', '');
+    video.setAttribute('preload', 'auto');
+    const text = make('p', 'm2t-text');
+    const actions = make('div', 'm2t-actions');
+    const skip = make('button', 'm2t-skip', 'Skip');
+    skip.type = 'button';
+    const primary = make('button', 'm2t-primary');
+    primary.type = 'button';
+    actions.append(skip, primary);
+    card.append(eyebrow, title, video, text, actions);
+    document.body.append(hole, ring, card);
+
+    let index = 0;
+    let target = byId(STEPS[0].target);
+    let raf = 0;
+
+    function place(el, x, y, w, h) {
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+      el.style.width = `${Math.max(0, w)}px`;
+      el.style.height = `${Math.max(0, h)}px`;
+    }
+    function layout() {
+      raf = 0;
+      const step = STEPS[index];
+      const r = target.getBoundingClientRect();
+      const W = window.innerWidth;
+      const H = window.innerHeight;
+      const pad = 6;
+      const hx = r.left - pad;
+      const hy = r.top - pad;
+      const hw = r.width + pad * 2;
+      const hh = r.height + pad * 2;
+      place(hole, hx, hy, hw, hh);
+      place(ring, hx, hy, hw, hh);
+      // Clicks outside the spotlight are blocked; the button itself stays clickable.
+      place(shields[0], 0, 0, W, hy);
+      place(shields[1], 0, hy + hh, W, H - hy - hh);
+      place(shields[2], 0, hy, hx, hh);
+      place(shields[3], hx + hw, hy, W - hx - hw, hh);
+
+      // Card: below the button when there is room, otherwise above; the video
+      // shrinks to fit so the whole card always stays on screen.
+      const margin = 12;
+      const cardW = Math.min(440, W - margin * 2);
+      const chrome = 190; // eyebrow + title + text + buttons + padding
+      const below = H - (hy + hh) - margin * 2;
+      const above = hy - margin * 2;
+      const useBelow = below >= above;
+      const room = useBelow ? below : above;
+      const videoH = Math.max(0, Math.min((cardW - 32) * step.ratio, room - chrome));
+      video.style.height = `${videoH}px`;
+      video.style.display = videoH < 60 ? 'none' : '';
+      card.style.width = `${cardW}px`;
+      const left = Math.min(Math.max(margin, r.left + r.width / 2 - cardW / 2), W - cardW - margin);
+      card.style.left = `${left}px`;
+      const cardH = card.offsetHeight;
+      card.style.top = useBelow
+        ? `${Math.min(hy + hh + margin, H - cardH - margin)}px`
+        : `${Math.max(margin, hy - margin - cardH)}px`;
+    }
+    function schedule() {
+      if (!raf) raf = requestAnimationFrame(layout);
+    }
+
+    function show(i) {
+      index = i;
+      const step = STEPS[i];
+      target.removeEventListener('click', onTarget, true);
+      target = byId(step.target);
+      target.addEventListener('click', onTarget, true);
+      stepNo.textContent = `${i + 1}/${STEPS.length}`;
+      title.textContent = step.title;
+      text.textContent = step.text;
+      primary.textContent = step.primary;
+      if (video.getAttribute('src') !== step.video) {
+        video.src = step.video;
+        const playing = video.play();
+        if (playing && playing.catch) playing.catch(() => { /* muted autoplay refused: first frame stays */ });
+      }
+      layout();
+    }
+
+    function close(openMenu) {
+      markDone();
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('scroll', schedule, true);
+      document.removeEventListener('keydown', onKey, true);
+      target.removeEventListener('click', onTarget, true);
+      try { video.pause(); } catch (e) { /* ignore */ }
+      [hole, ring, card, style, ...shields].forEach((el) => el.remove());
+      // Deferred so this click's own bubbling (Mode 2 closes the menu on any
+      // document click) can't immediately undo it.
+      if (openMenu) setTimeout(() => target.click(), 0);
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') close(false);
+    }
+    function onTarget() {
+      // The highlighted button does its own job either way; the last step ends here.
+      if (STEPS[index].endOnTargetClick) close(false);
+    }
+
+    skip.addEventListener('click', (e) => { e.stopPropagation(); close(false); });
+    primary.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (index < STEPS.length - 1) {
+        const next = index + 1;
+        show(next);
+        glideTo(byId(STEPS[next].target), schedule);
+      } else {
+        close(true);
+      }
+    });
+    document.addEventListener('keydown', onKey, true);
+    window.addEventListener('resize', schedule);
+    window.addEventListener('scroll', schedule, true);
+    video.addEventListener('loadedmetadata', schedule);
+
+    show(0);
+  }
+
+  function begin() {
+    whenReady(() => glideTo(byId(STEPS[0].target), start));
+  }
+
+  if (document.readyState === 'complete') begin();
+  else window.addEventListener('load', begin, { once: true });
+})();

@@ -1,0 +1,131 @@
+{
+  "ok": true,
+  "gifts": [
+    {
+      "id": "lion",
+      "name": "Lion",
+      "icon": "image/lionicon.png",
+      "cost": 299
+    },
+    {
+      "id": "corgi",
+      "name": "Corgi",
+      "icon": "image/kingleonardoicon.webp",
+      "cost": 500
+    },
+    {
+      "id": "galaxy",
+      "name": "Galaxy",
+      "icon": "image/kingleonardoicon.webp",
+      "cost": 1000
+    },
+    {
+      "id": "herospaceship",
+      "name": "Hero Spaceship",
+      "icon": "image/kingleonardoicon.webp",
+      "cost": 1500
+    },
+    {
+      "id": "interstellar",
+      "name": "Interstellar",
+      "icon": "image/kingleonardoicon.webp",
+      "cost": 2000
+    },
+    {
+      "id": "flyingjets",
+      "name": "Flying Jets",
+      "icon": "image/kingleonardoicon.webp",
+      "cost": 1000
+    },
+    {
+      "id": "moneygun",
+      "name": "Money Gun",
+      "icon": "image/kingleonardoicon.webp",
+      "cost": 500
+    },
+    {
+      "id": "kingleonardo",
+      "name": "King Leonardo",
+      "icon": "image/kingleonardoicon.webp",
+      "cost": 2999
+    },
+    {
+      "id": "firedragon",
+      "name": "Fire Dragon",
+      "icon": "Mode 2 – Remote _ LiveGifterARB_files/firedragonimg.JPG",
+      "cost": 5000
+    },
+    {
+      "id": "blackdragon",
+      "name": "Black Dragon",
+      "icon": "Mode 2 – Remote _ LiveGifterARB_files/blackdragonicon.PNG",
+      "cost": 5000
+    },
+    {
+      "id": "blackalien",
+      "name": "Black Alien",
+      "icon": "Mode 2 – Remote _ LiveGifterARB_files/blackalienicon.PNG",
+      "cost": 5000
+    },
+    {
+      "id": "firephoenix",
+      "name": "Fire Phoenix",
+      "icon": "Mode 2 – Remote _ LiveGifterARB_files/firephoenixicon.webp",
+      "cost": 3000
+    },
+    {
+      "id": "pegasus",
+      "name": "Pegasus",
+      "icon": "Mode 2 – Remote _ LiveGifterARB_files/pegasus_img.png",
+      "cost": 3500
+    },
+    {
+      "id": "thunderfalcon",
+      "name": "Thunder Falcon",
+      "icon": "Mode 2 – Remote _ LiveGifterARB_files/thunderfalfon_img.jpeg",
+      "cost": 4000
+    },
+    {
+      "id": "victorywing",
+      "name": "Victory Wing",
+      "icon": "image/kingleonardoicon.webp",
+      "cost": 4500
+    },
+    {
+      "id": "dragonflame",
+      "name": "Dragon Flame",
+      "icon": "Mode 2 – Remote _ LiveGifterARB_files/dragonflameicon.png",
+      "cost": 2500
+    },
+    {
+      "id": "tiktokuniverse",
+      "name": "TikTok Universe",
+      "icon": "Mode 2 – Remote _ LiveGifterARB_files/tiktokuniverseicon.webp",
+      "cost": 10000
+    },
+    {
+      "id": "romancetheworld",
+      "name": "Romance the World",
+      "icon": "Mode 2 – Remote _ LiveGifterARB_files/romancetheworldicon.webp",
+      "cost": 8000
+    },
+    {
+      "id": "futurecity",
+      "name": "Future City",
+      "icon": "Mode 2 – Remote _ LiveGifterARB_files/futurecityicon.webp",
+      "cost": 2000
+    },
+    {
+      "id": "zeus",
+      "name": "Zeus",
+      "icon": "Mode 2 – Remote _ LiveGifterARB_files/zeusicon.png",
+      "cost": 6000
+    },
+    {
+      "id": "whitetiger",
+      "name": "White Tiger",
+      "icon": "Mode 2 – Remote _ LiveGifterARB_files/whitetigericon.webp",
+      "cost": 5500
+    }
+  ]
+}

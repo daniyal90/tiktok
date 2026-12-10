@@ -1,0 +1,16 @@
+node_modules/
+.env
+.env.*
+!.env.example
+
+$env
+.vs/
+dumps/
+*.log
+*.bak
+*.backup
+tiktok-test.html
+combined-snippets.txt
+
+.DS_Store
+Thumbs.db
