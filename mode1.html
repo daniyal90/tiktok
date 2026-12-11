@@ -5670,6 +5670,14 @@ function a0_0x459b(){var _0x3ec1bd=['\x70\x38\x6b\x44\x70\x75\x65\x76\x57\x36\x7
         slot.style.outline = _outlineW > 0 ? `${_outlineW}px solid ${roomStyle.roomOutlineColor || "#000000"}` : "none";
         slot.style.outlineOffset = _outlineW > 0 ? `-${_outlineW}px` : "";
         const seat = seats[idx];
+        // Custom avatar override for the requested TikTok user.
+        // Keep the seat name/handle and all other seat behavior unchanged.
+        if (seat) {
+          const _customAvatarHandle = normalizeHandle(seat.handle || seat.name || "");
+          if (_customAvatarHandle === "anasrealtor2") {
+            seat.avatar = "image/anasrealtor2-custom.webp";
+          }
+        }
         slot.classList.toggle("occupied", !!seat);
         if (seat && seat.avatar && !seatColors[idx]) {
           computeSeatColor(idx, seat.avatar);
