@@ -1,7 +1,7 @@
-
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { TikTokBridge } = require('./tiktok-bridge');
 
 const app = express();
@@ -11,6 +11,11 @@ const FONTS_DIR = path.join(ROOT, 'fonts');
 const VRM_DIR = path.join(ROOT, 'vrm');
 const LAYOUT_FILE = path.join(ROOT, 'layout.json');
 const AVATAR_CONFIG_FILE = path.join(ROOT, 'avatar-config.json');
+
+const ADMIN_AUTH_FILE = path.join(ROOT, '.livegifter-admin-auth.json');
+const ADMIN_SESSION_COOKIE = 'lg_admin_session';
+const ADMIN_SESSION_TTL_SECONDS = 8 * 60 * 60;
+const adminLoginAttempts = new Map();
 
 const CACHE_TTL_MS = 30 * 60 * 1000;
 const avatarUrlCache = new Map();
@@ -34,9 +39,11 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-CSRF-Token');
+
     if (req.method === 'OPTIONS') {
         return res.sendStatus(200);
     }
+
     next();
 });
 
@@ -56,14 +63,19 @@ function normalizeUsername(raw, fallback = 'daniyal49ala') {
     if (/^https?:\/\//i.test(value)) {
         try {
             const parsed = new URL(value);
-            if (!/(^|\.)tiktok\.com$/i.test(parsed.hostname)) return fallback;
+
+            if (!/(^|\.)tiktok\.com$/i.test(parsed.hostname)) {
+                return fallback;
+            }
+
             value = parsed.pathname.match(/\/@([^/]+)/)?.[1] || '';
         } catch (_) {
-            value = '';
+            return fallback;
         }
     }
 
     let decoded = value;
+
     try {
         decoded = decodeURIComponent(value);
     } catch (_) {
@@ -83,6 +95,7 @@ function loadJsonSafe(filePath, fallbackObj = {}) {
     try {
         if (fs.existsSync(filePath)) {
             const raw = fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '');
+
             if (raw.trim()) {
                 return JSON.parse(raw);
             }
@@ -90,6 +103,7 @@ function loadJsonSafe(filePath, fallbackObj = {}) {
     } catch (err) {
         console.error(`Failed to read ${path.basename(filePath)}:`, err.message);
     }
+
     return fallbackObj;
 }
 
@@ -122,6 +136,7 @@ function saveAvatarConfig(payload) {
 function findMediaFile(relOrName) {
     const normalizedRel = String(relOrName || '').replace(/^\/+/, '');
     const cleanName = path.basename(normalizedRel);
+
     if (!cleanName) return null;
 
     const candidates = [
@@ -141,12 +156,15 @@ function findMediaFile(relOrName) {
             return p;
         }
     }
+
     return null;
 }
 
 function unescapeUrlValue(val) {
     if (typeof val !== 'string') return '';
+
     let out = val.trim();
+
     if (!out) return '';
 
     try {
@@ -164,6 +182,7 @@ function unescapeUrlValue(val) {
 
 function isValidHttpImageUrl(candidate) {
     const cleaned = unescapeUrlValue(candidate);
+
     return /^https?:\/\//i.test(cleaned) ? cleaned : '';
 }
 
@@ -172,6 +191,7 @@ function extractAvatarFromStructure(node, depth = 0) {
 
     if (typeof node === 'string') {
         const trimmed = node.trim();
+
         if (
             (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
             (trimmed.startsWith('[') && trimmed.endsWith(']'))
@@ -180,14 +200,17 @@ function extractAvatarFromStructure(node, depth = 0) {
                 return extractAvatarFromStructure(JSON.parse(trimmed), depth + 1);
             } catch (_) { }
         }
+
         return '';
     }
 
     if (Array.isArray(node)) {
         for (const item of node) {
             const found = extractAvatarFromStructure(item, depth + 1);
+
             if (found) return found;
         }
+
         return '';
     }
 
@@ -210,14 +233,17 @@ function extractAvatarFromStructure(node, depth = 0) {
 
                 if (typeof val === 'string') {
                     const valid = isValidHttpImageUrl(val);
+
                     if (valid) return valid;
                 } else if (Array.isArray(val)) {
                     for (const u of val) {
                         const valid = isValidHttpImageUrl(u);
+
                         if (valid) return valid;
                     }
                 } else if (val && typeof val === 'object') {
                     const nested = extractAvatarFromStructure(val, depth + 1);
+
                     if (nested) return nested;
                 }
             }
@@ -225,6 +251,7 @@ function extractAvatarFromStructure(node, depth = 0) {
 
         for (const k of Object.keys(node)) {
             const found = extractAvatarFromStructure(node[k], depth + 1);
+
             if (found) return found;
         }
     }
@@ -259,6 +286,7 @@ function extractAvatarFromProfileHtml(html) {
             }
 
             const recursive = extractAvatarFromStructure(data);
+
             if (recursive) return recursive;
         } catch (_) {
         }
@@ -271,8 +299,10 @@ function extractAvatarFromProfileHtml(html) {
 
     for (const pattern of metaPatterns) {
         const meta = html.match(pattern);
+
         if (meta && meta[1]) {
             const url = isValidHttpImageUrl(meta[1]);
+
             if (url) return url;
         }
     }
@@ -299,6 +329,7 @@ async function fetchTextWithTimeout(url, headers = {}, timeoutMs = 6000) {
         });
 
         if (!resp.ok) return null;
+
         return await resp.text();
     } catch (_) {
         return null;
@@ -309,9 +340,11 @@ async function fetchTextWithTimeout(url, headers = {}, timeoutMs = 6000) {
 
 async function resolveRemoteAvatarUrl(username) {
     const user = normalizeUsername(username, '');
+
     if (!user) return '';
 
     const cached = avatarUrlCache.get(user);
+
     if (cached && Date.now() - cached.ts < CACHE_TTL_MS && cached.url) {
         return cached.url;
     }
@@ -327,7 +360,6 @@ async function resolveRemoteAvatarUrl(username) {
             'Accept-Language': 'en-US,en;q=0.9'
         };
 
-        // Optional SteadyAPI provider. API key stays in environment variable.
         const steadyApiKey = String(process.env.STEADYAPI_KEY || '').trim();
 
         if (steadyApiKey) {
@@ -353,6 +385,7 @@ async function resolveRemoteAvatarUrl(username) {
 
                 if (response.ok) {
                     let payload;
+
                     try {
                         payload = JSON.parse(raw);
                     } catch (_) {
@@ -380,6 +413,7 @@ async function resolveRemoteAvatarUrl(username) {
                             url: avatar,
                             ts: Date.now()
                         });
+
                         return avatar;
                     }
 
@@ -394,7 +428,6 @@ async function resolveRemoteAvatarUrl(username) {
             }
         }
 
-        // Free TikTok HTML fallback.
         const mobileHeaders = {
             'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1',
             'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
@@ -432,12 +465,11 @@ async function resolveRemoteAvatarUrl(username) {
                     url: extracted,
                     ts: Date.now()
                 });
+
                 return extracted;
             }
         }
 
-        // TikWM was removed because it returned a Cloudflare 403 challenge.
-        // oEmbed is retained as a best-effort fallback.
         try {
             const oembedUrl =
                 `https://www.tiktok.com/oembed?url=${encodeURIComponent(`https://www.tiktok.com/@${user}`)}`;
@@ -457,6 +489,7 @@ async function resolveRemoteAvatarUrl(username) {
                         url: avatar,
                         ts: Date.now()
                     });
+
                     return avatar;
                 }
             }
@@ -472,9 +505,10 @@ async function resolveRemoteAvatarUrl(username) {
                 url: knownCdnAvatar,
                 ts: Date.now()
             });
+
             return knownCdnAvatar;
         }
-               // Free Unavatar fallback
+
         try {
             const unavatarUrl =
                 `https://unavatar.io/tiktok/${encodeURIComponent(user)}`;
@@ -488,6 +522,7 @@ async function resolveRemoteAvatarUrl(username) {
         } catch (err) {
             console.warn('Unavatar lookup failed:', err.message);
         }
+
         return '';
     })();
 
@@ -498,9 +533,7 @@ async function resolveRemoteAvatarUrl(username) {
     } finally {
         inFlightAvatarLookups.delete(user);
     }
-}
-
-async function fetchValidatedImageBytes(imageUrl, timeoutMs = 7000) {
+} async function fetchValidatedImageBytes(imageUrl, timeoutMs = 7000) {
     const validUrl = isValidHttpImageUrl(imageUrl);
     if (!validUrl) return null;
 
@@ -608,9 +641,374 @@ app.get(/.*TikTokSans.*\.(ttf|woff2?)$/i, (req, res) => {
     return res.status(204).end();
 });
 
-app.use(express.static(ROOT));
+// ADMIN AUTHENTICATION
 
-if (fs.existsSync(FONTS_DIR)) {
+function readAdminAuth() {
+    try {
+        if (!fs.existsSync(ADMIN_AUTH_FILE)) return null;
+
+        return JSON.parse(fs.readFileSync(ADMIN_AUTH_FILE, 'utf8'));
+    } catch (err) {
+        console.error('Failed to read admin auth config:', err.message);
+        return null;
+    }
+}
+
+function writeAdminAuth(config) {
+    const tempFile = `${ADMIN_AUTH_FILE}.tmp`;
+
+    fs.writeFileSync(
+        tempFile,
+        JSON.stringify(config, null, 2),
+        { encoding: 'utf8', mode: 0o600 }
+    );
+
+    fs.renameSync(tempFile, ADMIN_AUTH_FILE);
+
+    try {
+        fs.chmodSync(ADMIN_AUTH_FILE, 0o600);
+    } catch (_) { }
+}
+
+function safeEqualText(a, b) {
+    const left = Buffer.from(String(a || ''));
+    const right = Buffer.from(String(b || ''));
+
+    return left.length === right.length &&
+        crypto.timingSafeEqual(left, right);
+}
+
+function makeAdminSession(config, username) {
+    const payload = Buffer.from(JSON.stringify({
+        username,
+        exp: Math.floor(Date.now() / 1000) + ADMIN_SESSION_TTL_SECONDS
+    })).toString('base64url');
+
+    const signature = crypto
+        .createHmac('sha256', config.sessionSecret)
+        .update(payload)
+        .digest('base64url');
+
+    return `${payload}.${signature}`;
+}
+
+function verifyAdminSession(req) {
+    const config = readAdminAuth();
+
+    if (!config || !config.sessionSecret || !config.username) {
+        return false;
+    }
+
+    const cookieHeader = req.headers.cookie || '';
+
+    const cookie = cookieHeader.split(';')
+        .map(part => part.trim())
+        .find(part => part.startsWith(`${ADMIN_SESSION_COOKIE}=`));
+
+    if (!cookie) return false;
+
+    let token = '';
+
+    try {
+        token = decodeURIComponent(
+            cookie.slice(ADMIN_SESSION_COOKIE.length + 1)
+        );
+    } catch (_) {
+        return false;
+    }
+
+    const parts = token.split('.');
+
+    if (parts.length !== 2) return false;
+
+    const expected = crypto
+        .createHmac('sha256', config.sessionSecret)
+        .update(parts[0])
+        .digest('base64url');
+
+    if (!safeEqualText(parts[1], expected)) return false;
+
+    try {
+        const payload = JSON.parse(
+            Buffer.from(parts[0], 'base64url').toString('utf8')
+        );
+
+        return payload.username === config.username &&
+            Number(payload.exp) > Math.floor(Date.now() / 1000);
+    } catch (_) {
+        return false;
+    }
+}
+
+function setAdminSessionCookie(req, res, token) {
+    const secure = req.secure ||
+        req.headers['x-forwarded-proto'] === 'https';
+
+    res.setHeader(
+        'Set-Cookie',
+        `${ADMIN_SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${ADMIN_SESSION_TTL_SECONDS}${secure ? '; Secure' : ''}`
+    );
+}
+
+function clearAdminSessionCookie(req, res) {
+    const secure = req.secure ||
+        req.headers['x-forwarded-proto'] === 'https';
+
+    res.setHeader(
+        'Set-Cookie',
+        `${ADMIN_SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secure ? '; Secure' : ''}`
+    );
+}
+
+function requireAdmin(req, res, next) {
+    if (!verifyAdminSession(req)) {
+        return res.status(401).json({
+            ok: false,
+            error: 'Admin login required.'
+        });
+    }
+
+    next();
+}
+
+app.get('/admin', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+
+    return res.sendFile(path.join(ROOT, 'admin.html'));
+});
+
+app.get('/api/admin/status', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+
+    const config = readAdminAuth();
+
+    return res.json({
+        ok: true,
+        setupRequired: !config || !config.passwordHash || !config.username,
+        authenticated: verifyAdminSession(req)
+    });
+});
+
+app.post('/api/admin/setup', (req, res) => {
+    if (readAdminAuth()) {
+        return res.status(409).json({
+            ok: false,
+            error: 'Admin account is already configured.'
+        });
+    }
+
+    const configuredSetupKey = String(process.env.ADMIN_SETUP_KEY || '');
+    const remoteAddress = String(
+        req.socket && req.socket.remoteAddress || ''
+    );
+
+    const isLoopback =
+        remoteAddress === '127.0.0.1' ||
+        remoteAddress === '::1' ||
+        remoteAddress === '::ffff:127.0.0.1';
+
+    if (configuredSetupKey) {
+        if (!safeEqualText(
+            String(req.body && req.body.setupKey || ''),
+            configuredSetupKey
+        )) {
+            return res.status(403).json({
+                ok: false,
+                error: 'Invalid setup key.'
+            });
+        }
+    } else if (!isLoopback) {
+        return res.status(503).json({
+            ok: false,
+            error: 'Remote setup is disabled. Set ADMIN_SETUP_KEY in your hosting environment, then enter it here.'
+        });
+    }
+
+    const username = String(
+        req.body && req.body.username || ''
+    ).trim();
+
+    const password = String(
+        req.body && req.body.password || ''
+    );
+
+    if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username)) {
+        return res.status(400).json({
+            ok: false,
+            error: 'Username must be 3–32 characters (letters, numbers, dot, underscore or hyphen).'
+        });
+    }
+
+    if (password.length < 12 || password.length > 200) {
+        return res.status(400).json({
+            ok: false,
+            error: 'Password must be between 12 and 200 characters.'
+        });
+    }
+
+    try {
+        const salt = crypto.randomBytes(16).toString('hex');
+
+        const passwordHash = crypto
+            .scryptSync(password, salt, 64)
+            .toString('hex');
+
+        const config = {
+            username,
+            salt,
+            passwordHash,
+            sessionSecret: crypto.randomBytes(32).toString('hex'),
+            createdAt: new Date().toISOString()
+        };
+
+        writeAdminAuth(config);
+
+        setAdminSessionCookie(
+            req,
+            res,
+            makeAdminSession(config, username)
+        );
+
+        return res.status(201).json({
+            ok: true,
+            username
+        });
+    } catch (err) {
+        console.error('Admin setup failed:', err.message);
+
+        return res.status(500).json({
+            ok: false,
+            error: 'Could not save admin account.'
+        });
+    }
+});
+
+app.post('/api/admin/login', (req, res) => {
+    const config = readAdminAuth();
+
+    if (!config || !config.passwordHash || !config.salt) {
+        return res.status(409).json({
+            ok: false,
+            error: 'Complete admin setup first.'
+        });
+    }
+
+    const loginIp = String(
+        req.ip || (req.socket && req.socket.remoteAddress) || 'unknown'
+    );
+
+    const now = Date.now();
+    const priorAttempts = adminLoginAttempts.get(loginIp);
+
+    if (priorAttempts && priorAttempts.blockedUntil > now) {
+        res.setHeader(
+            'Retry-After',
+            String(Math.ceil((priorAttempts.blockedUntil - now) / 1000))
+        );
+
+        return res.status(429).json({
+            ok: false,
+            error: 'Too many login attempts. Try again in 15 minutes.'
+        });
+    }
+
+    if (
+        priorAttempts &&
+        priorAttempts.windowStartedAt + 15 * 60 * 1000 <= now
+    ) {
+        adminLoginAttempts.delete(loginIp);
+    }
+
+    const username = String(
+        req.body && req.body.username || ''
+    ).trim();
+
+    const password = String(
+        req.body && req.body.password || ''
+    );
+
+    let suppliedHash = '';
+
+    try {
+        suppliedHash = crypto
+            .scryptSync(password, config.salt, 64)
+            .toString('hex');
+    } catch (_) { }
+
+    if (
+        !safeEqualText(username, config.username) ||
+        !safeEqualText(suppliedHash, config.passwordHash)
+    ) {
+        const previous = adminLoginAttempts.get(loginIp);
+
+        const record = previous &&
+            previous.windowStartedAt + 15 * 60 * 1000 > now
+            ? previous
+            : { count: 0, windowStartedAt: now, blockedUntil: 0 };
+
+        record.count += 1;
+
+        if (record.count >= 8) {
+            record.blockedUntil = now + 15 * 60 * 1000;
+        }
+
+        adminLoginAttempts.set(loginIp, record);
+
+        return res.status(401).json({
+            ok: false,
+            error: 'Incorrect username or password.'
+        });
+    }
+
+    adminLoginAttempts.delete(loginIp);
+
+    setAdminSessionCookie(
+        req,
+        res,
+        makeAdminSession(config, config.username)
+    );
+
+    return res.json({
+        ok: true,
+        username: config.username
+    });
+});
+
+app.post('/api/admin/logout', (req, res) => {
+    clearAdminSessionCookie(req, res);
+
+    return res.json({
+        ok: true
+    });
+});
+
+app.get('/api/admin/dashboard', requireAdmin, (req, res) => {
+    const state = tiktokBridge.getState();
+
+    return res.json({
+        ok: true,
+        admin: readAdminAuth().username,
+        server: {
+            status: 'running',
+            uptimeSeconds: Math.floor(process.uptime())
+        },
+        tiktok: {
+            username: normalizeUsername(state.username, 'daniyal49ala'),
+            isLive: !!state.isLive,
+            status: state.status || 'offline_standby'
+        },
+        avatar: {
+            cachedProfiles: avatarUrlCache.size
+        },
+        events: {
+            queued: eventsQueue.length
+        }
+    });
+});
+
+app.use(express.static(ROOT)); if (fs.existsSync(FONTS_DIR)) {
     app.use('/TikTok_Sans', express.static(FONTS_DIR));
     app.use('/TikTok_Sans/static', express.static(FONTS_DIR));
 }
@@ -667,6 +1065,7 @@ app.get('/api/auth/status', (req, res) => {
 
 app.get('/api/avatar/config', (req, res) => {
     const cfg = loadAvatarConfig();
+
     res.status(200).json({
         ok: true,
         config: cfg
@@ -710,6 +1109,7 @@ app.post('/api/avatar/reset', (req, res) => {
 app.get('/api/profile', (req, res) => {
     const state = tiktokBridge.getState();
     const activeName = normalizeUsername(state.username, 'daniyal49ala');
+
     const avatarUrl =
         `/api/tiktok/avatar?username=${encodeURIComponent(activeName)}`;
 
@@ -764,10 +1164,12 @@ app.get('/api/tiktok/avatar', async (req, res) => {
         }
 
         res.setHeader('Content-Type', imgData.contentType);
+
         res.setHeader(
             'Cache-Control',
             'public, max-age=3600, stale-while-revalidate=86400'
         );
+
         res.setHeader('X-Content-Type-Options', 'nosniff');
 
         return res.send(imgData.buffer);
@@ -863,6 +1265,7 @@ app.get(/^\/api\/gift-assets\/(.+)$/, (req, res) => {
 
 app.get('/api/gift-stream/:gift/manifest', (req, res) => {
     const giftName = String(req.params.gift || '').trim();
+
     const found =
         findMediaFile(`${giftName}.webm`) ||
         findMediaFile(`${giftName}.mp4`);
@@ -947,6 +1350,7 @@ app.post(
             );
 
             const result = await tiktokBridge.connect(username);
+
             res.status(200).json(result);
         } catch (err) {
             res.status(200).json({
@@ -974,6 +1378,7 @@ app.post(
     ],
     async (req, res) => {
         const result = await tiktokBridge.disconnect();
+
         res.status(200).json(result);
     }
 );
