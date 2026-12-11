@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101114">
+  <title>LiveGifter Admin</title>
+  <style>
+    :root{color-scheme:dark;--bg:#101114;--panel:#191b21;--line:#2b2e37;--text:#f4f5f7;--muted:#9da3af;--accent:#fe2c55;--ok:#31c48d;--bad:#ff6b78}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -20%,#29202a 0,transparent 55%),var(--bg);color:var(--text);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;display:grid;place-items:center;padding:24px}
+    .shell{width:min(100%,920px)}.brand{display:flex;align-items:center;gap:12px;margin:0 0 22px}.logo{width:42px;height:42px;border-radius:13px;background:var(--accent);display:grid;place-items:center;font-weight:900;font-size:21px;box-shadow:0 8px 30px #fe2c5533}.brand h1{font-size:20px;margin:0}.brand p{margin:1px 0 0;color:var(--muted);font-size:13px}
+    .panel{background:#191b21ee;border:1px solid var(--line);border-radius:20px;padding:clamp(22px,4vw,36px);box-shadow:0 24px 80px #0006}.hidden{display:none!important}.auth{max-width:440px;margin:auto}.eyebrow{color:var(--accent);font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}.panel h2{font-size:25px;line-height:1.2;margin:8px 0}.sub{color:var(--muted);margin:0 0 24px}.field{display:grid;gap:7px;margin:16px 0}.field label{font-size:13px;color:#d9dbe1;font-weight:650}.field input{width:100%;border:1px solid #383b45;background:#101216;color:white;border-radius:11px;padding:13px 14px;font:inherit;outline:none}.field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px #fe2c5522}.hint{font-size:12px;color:var(--muted);margin-top:5px}.btn{border:0;border-radius:11px;padding:12px 17px;background:var(--accent);color:white;font-weight:750;font-size:14px;cursor:pointer}.btn:disabled{opacity:.55;cursor:wait}.btn.secondary{background:#292c35;border:1px solid #3a3e49}.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:22px}.message{min-height:22px;margin:12px 0 0;color:var(--bad);font-size:13px}.message.ok{color:var(--ok)}
+    .dash-head{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;flex-wrap:wrap;margin-bottom:24px}.dash-head h2{margin:5px 0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.tile{background:#111318;border:1px solid var(--line);border-radius:14px;padding:18px;min-height:116px}.tile .k{font-size:12px;color:var(--muted);margin-bottom:8px}.tile .v{font-size:21px;font-weight:750;overflow-wrap:anywhere}.tile .small{font-size:12px;color:var(--muted);margin-top:5px}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:7px}.foot{color:var(--muted);font-size:12px;margin-top:22px;text-align:center}
+    @media(max-width:560px){body{padding:16px}.grid{grid-template-columns:1fr}.dash-head{align-items:stretch}.dash-head .actions{margin-top:8px}}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="brand"><div class="logo">L</div><div><h1>LiveGifter</h1><p>Administration console</p></div></header>
+
+    <section id="setupView" class="panel auth hidden">
+      <div class="eyebrow">First-time setup</div><h2>Create your admin account</h2>
+      <p class="sub">Set a private username and a strong password. Your password is stored as a secure scrypt hash.</p>
+      <form id="setupForm">
+        <div class="field"><label for="setupKey">Setup key</label><input id="setupKey" type="password" autocomplete="off" placeholder="Required for remote setup"><div class="hint">On a hosted server, set ADMIN_SETUP_KEY in your hosting environment, then enter the same value here. Localhost setup does not require it.</div></div>
+        <div class="field"><label for="newUsername">Admin username</label><input id="newUsername" minlength="3" maxlength="32" pattern="[A-Za-z0-9._-]{3,32}" required autocomplete="username" placeholder="Choose a username"></div>
+        <div class="field"><label for="newPassword">Password</label><input id="newPassword" type="password" minlength="12" maxlength="200" required autocomplete="new-password" placeholder="At least 12 characters"></div>
+        <div class="field"><label for="confirmPassword">Confirm password</label><input id="confirmPassword" type="password" minlength="12" maxlength="200" required autocomplete="new-password" placeholder="Enter it again"></div>
+        <div class="actions"><button class="btn" type="submit">Create admin account</button></div><p id="setupMessage" class="message" role="status"></p>
+      </form>
+    </section>
+
+    <section id="loginView" class="panel auth hidden">
+      <div class="eyebrow">Protected access</div><h2>Admin login</h2><p class="sub">Sign in to manage and monitor your LiveGifter server.</p>
+      <form id="loginForm">
+        <div class="field"><label for="username">Username</label><input id="username" required autocomplete="username" placeholder="Admin username"></div>
+        <div class="field"><label for="password">Password</label><input id="password" type="password" required autocomplete="current-password" placeholder="Admin password"></div>
+        <div class="actions"><button class="btn" type="submit">Sign in</button></div><p id="loginMessage" class="message" role="status"></p>
+      </form>
+    </section>
+
+    <section id="dashboardView" class="panel hidden">
+      <div class="dash-head"><div><div class="eyebrow">LiveGifter control room</div><h2>Admin dashboard</h2><p class="sub" style="margin:0">Signed in as <strong id="adminName"></strong></p></div><div class="actions"><button id="refreshBtn" class="btn secondary" type="button">Refresh</button><button id="logoutBtn" class="btn" type="button">Log out</button></div></div>
+      <div class="grid">
+        <article class="tile"><div class="k">Server</div><div class="v" id="serverStatus">—</div><div class="small" id="uptime">Waiting for data</div></article>
+        <article class="tile"><div class="k">TikTok LIVE</div><div class="v" id="liveStatus">—</div><div class="small" id="liveUser">—</div></article>
+        <article class="tile"><div class="k">Avatar cache</div><div class="v" id="avatarCache">—</div><div class="small">Cached profile lookups</div></article>
+        <article class="tile"><div class="k">Queued events</div><div class="v" id="queuedEvents">—</div><div class="small">Pending room events</div></article>
+      </div>
+      <p id="dashboardMessage" class="message" role="status"></p>
+    </section>
+    <p class="foot">LiveGifter · Admin access is protected by a signed, HttpOnly session cookie.</p>
+  </main>
+<script>
+  const $ = id => document.getElementById(id);
+  const views = ['setupView','loginView','dashboardView'];
+  function show(view){views.forEach(id => $(id).classList.toggle('hidden',id!==view));}
+  async function api(url, options={}){
+    const response = await fetch(url,{...options,headers:{'Content-Type':'application/json',...(options.headers||{})},credentials:'same-origin',cache:'no-store'});
+    const data = await response.json().catch(()=>({ok:false,error:'Unexpected server response.'}));
+    if(!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    return data;
+  }
+  function setMessage(id,message,ok=false){const el=$(id);el.textContent=message||'';el.classList.toggle('ok',!!ok);}
+  function formatUptime(seconds){seconds=Number(seconds)||0;const d=Math.floor(seconds/86400),h=Math.floor(seconds%86400/3600),m=Math.floor(seconds%3600/60);return `${d}d ${h}h ${m}m uptime`;}
+  async function loadDashboard(){
+    try{
+      const data=await api('/api/admin/dashboard');
+      $('adminName').textContent=data.admin;
+      $('serverStatus').innerHTML='<span class="dot"></span>Running';
+      $('uptime').textContent=formatUptime(data.server.uptimeSeconds);
+      $('liveStatus').textContent=data.tiktok.isLive?'LIVE':'Offline';
+      $('liveUser').textContent='@'+data.tiktok.username+' · '+data.tiktok.status;
+      $('avatarCache').textContent=data.avatar.cachedProfiles;
+      $('queuedEvents').textContent=data.events.queued;
+      setMessage('dashboardMessage','',true);
+    }catch(error){if(error.message==='Admin login required.'){show('loginView');return;}setMessage('dashboardMessage',error.message);}
+  }
+  async function initialize(){
+    try{const state=await api('/api/admin/status');if(state.setupRequired){show('setupView');return;}if(state.authenticated){show('dashboardView');await loadDashboard();}else show('loginView');}
+    catch(error){show('loginView');setMessage('loginMessage',error.message);}
+  }
+  $('setupForm').addEventListener('submit',async event=>{
+    event.preventDefault();setMessage('setupMessage','');const password=$('newPassword').value;
+    if(password!==$('confirmPassword').value){setMessage('setupMessage','Passwords do not match.');return;}
+    const button=event.submitter;button.disabled=true;
+    try{await api('/api/admin/setup',{method:'POST',body:JSON.stringify({setupKey:$('setupKey').value,username:$('newUsername').value,password})});$('setupForm').reset();show('dashboardView');await loadDashboard();}
+    catch(error){setMessage('setupMessage',error.message);}finally{button.disabled=false;}
+  });
+  $('loginForm').addEventListener('submit',async event=>{
+    event.preventDefault();setMessage('loginMessage','');const button=event.submitter;button.disabled=true;
+    try{await api('/api/admin/login',{method:'POST',body:JSON.stringify({username:$('username').value,password:$('password').value})});$('loginForm').reset();show('dashboardView');await loadDashboard();}
+    catch(error){setMessage('loginMessage',error.message);}finally{button.disabled=false;}
+  });
+  $('refreshBtn').addEventListener('click',loadDashboard);
+  $('logoutBtn').addEventListener('click',async()=>{try{await api('/api/admin/logout',{method:'POST',body:'{}'});}finally{show('loginView');}});
+  initialize();
+</script>
+</body>
+</html>
